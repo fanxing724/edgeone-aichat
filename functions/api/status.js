@@ -7,10 +7,17 @@
 // 前端据此显示密钥状态指示灯，并给出有针对性的提示。
 
 import { platformKey, cfReady, groqApiKey } from '../_lib/env.js';
+import { jsonResponse } from '../_lib/http.js';
 
 export function onRequest(context) {
-  const { env } = context;
-  return new Response(JSON.stringify({ builtin: !!platformKey(env), cloudflare: cfReady(env), groq: !!groqApiKey(env) }), {
+  const { request, env } = context;
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204 });
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return jsonResponse({ error: { message: 'Method Not Allowed' } }, 405);
+  }
+  const body = JSON.stringify({ builtin: !!platformKey(env), cloudflare: cfReady(env), groq: !!groqApiKey(env) });
+  return new Response(request.method === 'HEAD' ? null : body, {
+    status: 200,
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   });
 }

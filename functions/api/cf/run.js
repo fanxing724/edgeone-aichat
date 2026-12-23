@@ -45,12 +45,16 @@ export async function onRequest(context) {
   }
 
   // 凭据优先级：请求体自带（BYOK） > 平台环境变量
-  const account = (typeof payload.account === 'string' && payload.account.trim()) || cfAccountId(env);
-  const token = (typeof payload.token === 'string' && payload.token.trim()) || cfApiToken(env);
+  const accountFromBody = typeof payload.account === 'string' && payload.account.trim() ? payload.account.trim() : '';
+  const tokenFromBody = typeof payload.token === 'string' && payload.token.trim() ? payload.token.trim() : '';
+  const account = accountFromBody || cfAccountId(env);
+  const token = tokenFromBody || cfApiToken(env);
   const model = (typeof payload.model === 'string' && payload.model.trim()) || DEFAULT_CF_MODEL;
 
   if (!ACCOUNT_ID_RE.test(account)) {
-    return jsonResponse({ error: { message: 'CF_ACCOUNT_ID 无效或未配置（应为 32 位十六进制账户 ID，在 EdgeOne Pages 项目设置 → 环境变量中添加后需重新部署）' } }, 500);
+    return jsonResponse({ error: { message: accountFromBody
+      ? '请求体中的 account 无效：应为 32 位十六进制 Cloudflare 账户 ID'
+      : 'CF_ACCOUNT_ID 无效或未配置（应为 32 位十六进制账户 ID，在 EdgeOne Pages 项目设置 → 环境变量中添加后需重新部署）' } }, accountFromBody ? 400 : 500);
   }
   if (!token) {
     return jsonResponse({ error: { message: '服务端未配置 CF_API_TOKEN 环境变量；也可在请求体中自带 token（BYOK）' } }, 401);

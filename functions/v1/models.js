@@ -7,9 +7,8 @@
 
 import { corsHeaders, corsJson } from '../_lib/cors.js';
 import { gate } from '../_lib/gate.js';
-import { KNOWN_MODELS } from '../_lib/model-name.js';
+import { KNOWN_MODELS, MAKERS_MODELS_URL } from '../_lib/model-name.js';
 
-const UPSTREAM_MODELS = 'https://ai-gateway.edgeone.link/v1/models';
 const METHODS = 'GET, OPTIONS';
 
 function toOpenAiList(ids) {
@@ -32,22 +31,22 @@ export async function onRequest(context) {
   const authed = gate(request, env, METHODS);
   if (authed instanceof Response) return authed;
 
+  const fallback = () => corsJson(request, env, toOpenAiList(KNOWN_MODELS), 200, METHODS);
+
   let upstream;
   try {
-    upstream = await fetch(UPSTREAM_MODELS, {
+    upstream = await fetch(MAKERS_MODELS_URL, {
       method: 'GET',
       headers: { 'authorization': 'Bearer ' + authed.upstreamKey },
     });
   } catch {
-    return corsJson(request, env, toOpenAiList(KNOWN_MODELS), 200, METHODS);
+    return fallback();
   }
 
-  if (!upstream.ok) {
-    return corsJson(request, env, toOpenAiList(KNOWN_MODELS), 200, METHODS);
-  }
+  if (!upstream.ok) return fallback();
 
   let data;
-  try { data = await upstream.json(); } catch { return corsJson(request, env, toOpenAiList(KNOWN_MODELS), 200, METHODS); }
+  try { data = await upstream.json(); } catch { return fallback(); }
 
   const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
   const ids = [...new Set(

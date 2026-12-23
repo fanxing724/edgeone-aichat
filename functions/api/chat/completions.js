@@ -9,10 +9,8 @@
 // - 便捷：模型名归一化与密钥读取分别复用 _lib/model-name.js 与 _lib/env.js（唯一定义）
 
 import { platformKey } from '../../_lib/env.js';
-import { jsonResponse } from '../../_lib/http.js';
-import { applyModelPrefix } from '../../_lib/model-name.js';
-
-const UPSTREAM = 'https://ai-gateway.edgeone.link/v1/chat/completions';
+import { bearerToken, jsonResponse } from '../../_lib/http.js';
+import { applyModelPrefix, MAKERS_CHAT_URL } from '../../_lib/model-name.js';
 
 export async function onRequest(context) {
   const { request, env } = context;
@@ -36,12 +34,15 @@ export async function onRequest(context) {
     return jsonResponse({ error: { message: '请求体不是有效的 JSON' } }, 400);
   }
 
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return jsonResponse({ error: { message: '请求体必须是 JSON 对象' } }, 400);
+  }
+
   // 模型名便捷归一化：经代理调用时允许省略 @makers/ 前缀
   applyModelPrefix(payload);
 
   // 密钥优先级：请求自带（BYOK） > 平台环境变量
-  const auth = request.headers.get('authorization') || '';
-  const userKey = /^bearer\s+/i.test(auth) ? auth.replace(/^bearer\s+/i, '').trim() : '';
+  const userKey = bearerToken(request);
   const apiKey = userKey || platformKey(env);
 
   if (!apiKey) {
@@ -50,7 +51,7 @@ export async function onRequest(context) {
 
   let upstream;
   try {
-    upstream = await fetch(UPSTREAM, {
+    upstream = await fetch(MAKERS_CHAT_URL, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',

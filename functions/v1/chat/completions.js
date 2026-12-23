@@ -10,9 +10,8 @@
 
 import { corsHeaders, corsJson } from '../../_lib/cors.js';
 import { gate } from '../../_lib/gate.js';
-import { applyModelPrefix, hasModel } from '../../_lib/model-name.js';
+import { applyModelPrefix, hasModel, MAKERS_CHAT_URL } from '../../_lib/model-name.js';
 
-const UPSTREAM = 'https://ai-gateway.edgeone.link/v1/chat/completions';
 const METHODS = 'POST, OPTIONS';
 
 export async function onRequest(context) {
@@ -48,7 +47,7 @@ export async function onRequest(context) {
 
   let upstream;
   try {
-    upstream = await fetch(UPSTREAM, {
+    upstream = await fetch(MAKERS_CHAT_URL, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',

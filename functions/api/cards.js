@@ -11,13 +11,16 @@
 
 // 兜底内置卡已清空：默认角色仅保留前端 defaults 中的「初音未来」。
 // 运营侧如需下发内置卡，请在 EdgeOne 控制台绑定 CARDS_KV 命名空间并写入 builtin-cards 键。
+import { jsonResponse } from '../_lib/http.js';
+
 const FALLBACK_CARDS = [];
 
-async function readFromKv() {
+async function readFromKv(env) {
   try {
-    // Pages 控制台绑定 KV 命名空间后，变量名会直接注入为全局变量
-    if (typeof CARDS_KV === 'undefined' || !CARDS_KV || !CARDS_KV.get) return null;
-    const raw = await CARDS_KV.get('builtin-cards');
+    // Pages 控制台绑定 KV 命名空间后，可能注入为全局变量，也可能出现在 context.env
+    const kv = (env && env.CARDS_KV) || (typeof CARDS_KV !== 'undefined' ? CARDS_KV : null);
+    if (!kv || typeof kv.get !== 'function') return null;
+    const raw = await kv.get('builtin-cards');
     if (!raw) return null;
     const list = typeof raw === 'string' ? JSON.parse(raw) : raw;
     return Array.isArray(list) && list.length ? list : null;
@@ -26,11 +29,17 @@ async function readFromKv() {
   }
 }
 
-export async function onRequest() {
-  const cards = (await readFromKv()) || FALLBACK_CARDS;
-  return new Response(JSON.stringify({ cards }), {
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-  });
+export async function onRequest(context) {
+  const { request, env } = context || {};
+  if (request && request.method === 'OPTIONS') return new Response(null, { status: 204 });
+  if (request && request.method !== 'GET' && request.method !== 'HEAD') {
+    return jsonResponse({ error: { message: 'Method Not Allowed' } }, 405);
+  }
+  const cards = (await readFromKv(env)) || FALLBACK_CARDS;
+  if (request && request.method === 'HEAD') {
+    return new Response(null, { status: 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+  }
+  return jsonResponse({ cards });
 }
 
 export default onRequest;

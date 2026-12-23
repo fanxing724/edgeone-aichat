@@ -26,8 +26,8 @@
 
 **AI 剧场** 是一个纯前端单页应用（SPA），无需构建工具即可部署。项目利用 EdgeOne Pages 的边缘函数（Cloudflare Workers 风格 API）作为后端代理，统一接入 **Makers Models 网关**，实现：
 
-- 开箱即用的**两路内置后端**：EdgeOne Makers 网关（OpenAI 兼容协议）与 Cloudflare Workers AI（原生协议）
-- 可选自定义 OpenAI 兼容 API（BYOK，密钥仅存本地）
+- 开箱即用的**三路内置后端**：EdgeOne Makers 网关（OpenAI 兼容协议）、Cloudflare Workers AI（原生协议）与 Groq（角色卡工坊独立模型）
+- 前端模型已固定为免费内置的 hy 家族白名单（防误调付费模型）；后端代理仍支持自定义 OpenAI 兼容 API 与多厂商 BYOK
 - 对外模型代理转发（`/v1/*`）：第三方 OpenAI 兼容客户端经本站调用 EdgeOne 模型，真实密钥不出服务端
 - **三模式切换**：剧情演绎（RP）/ 世界书（Lorebook）/ 角色卡工坊
 - 角色卡系统：内置卡、自定义卡、导入 SillyTavern（酒馆）V2/V3 角色卡（PNG/JSON）、导出酒馆 V2 兼容 JSON
@@ -103,11 +103,11 @@
 
 - **7 个内置模板**：空白卡 / 伙伴陪伴型 / 治愈温暖型 / 导师引导型 / 宿敌张力型 / 神秘引路型 / 闯入变数型
 - 选择模板自动填入骨架字段（人设、底层输出规则等）作为起点
-- **字段级「✨ 补全」** 与 **「AI 补全全部空字段」**：调用 `/api/chat/completions` 非流式生成 JSON，智能补齐缺省字段
+- **字段级「✨ 补全」** 与 **「AI 补全全部空字段」**：按工坊模型配置（默认 `/api/groq/chat/completions`，`@cf/` 走 `/api/cf/run`，其余走当前 API）非流式生成 JSON，智能补齐缺省字段
 - **草稿区**：持久化到 localStorage，支持编辑 / 复制 / 加入角色 / 删除；加入角色后自动从草稿移除并切回剧情演绎
 - **一键清空表单**：编辑过程中可随时「清空表单」，重置当前角色卡的全部字段并从空白重新开始
 - **导出**：单卡 / 批量导出酒馆 V2 兼容 JSON（`chara_card_v2` 规范，酒馆与本站均可回导；本站专有字段存于 `data.extensions.ai_theater`）
-- 后端零改动（复用 `/api/chat/completions` 与 `/api/cards`）
+- 工坊模型独立配置，不占用剧情演绎主模型渠道；复用 `/api/cards` 与三条聊天后端路由
 
 ## 核心功能
 
@@ -115,7 +115,7 @@
 
 - **角色卡系统**：每个角色包含名称、Emoji、人设（persona）、底层输出规则（baseDirective）、剧情初始环境（initialScene）、用户设定（userProfile）、角色关系等字段
 - **沉浸式演绎协议**：AI 回复需带 `【状态】`、`【场景】` 标记行，动作用 `*星号*` 包裹、台词用 `"引号"` 标注，前端自动解析并视觉化呈现
-- **剧情状态栏**：实时展示 AI 当前角色状态、所处场景
+- **剧情状态栏**：展示 AI 当前场景，可折叠，并提供编辑场景/摘要与手动生成摘要入口；【状态】行保留在消息气泡内展示并注入后续上下文
 - **剧情记忆**：对话超过 16 轮后自动调用 AI 生成剧情摘要（保留最近 3 段），注入后续系统提示，保证长对话连贯
 
 ### 📖 世界书（Lorebook）
@@ -133,10 +133,9 @@
   - `@makers/*` → EdgeOne Makers 网关（`MAKERS_MODELS_KEY`，OpenAI 兼容协议 `/api/chat/completions`）
   - `@cf/*` → Cloudflare Workers AI（`CF_ACCOUNT_ID` + `CF_API_TOKEN`，原生协议 `/api/cf/run`）
   - `@groq/*` → Groq（`GROQ_API_KEY`，OpenAI 兼容协议 `/api/groq/chat/completions`）
-- **自定义模式（BYOK）**：支持任意 OpenAI 兼容 API 地址，密钥存于浏览器 localStorage
 - **模型名归一化**：不带 `/` 的模型名自动补 `@makers/` 前缀；带 `/` 的按 `provider/model` 原样透传
-- **内置免费模型**：DeepSeek、MiniMax、Kimi、Hy3 等（无 `/models` 接口时由前端 `BUILTIN_MODELS` 维护清单）
-- **设置页分组**：内置模式下模型下拉按 `EdgeOne Makers 内置` / `Cloudflare Workers AI` / `我的模型` 三组展示，任选即切换后端
+- **前端主模型白名单**：为控制成本与输出格式稳定，剧情演绎模型固定为免费内置的 hy 家族（`@makers/hy4-flash` 默认 / `@makers/hy4` / `@makers/hy3`），由 `index.html` 的 `ALLOWED_MODELS` 维护；设置页仅提供该白名单下拉，不开放自定义 API、获取列表与手填模型名，存档/备份里的非白名单模型会自动收敛到默认值
+- **后端自定义能力（未在前端暴露）**：边缘路由仍支持任意 OpenAI 兼容 API 与厂商 BYOK（`Authorization: Bearer`），供 `/v1/*` 开放代理等场景使用
 
 ### ☁️ Cloudflare Workers AI 后端（`/api/cf/*`）
 
@@ -190,7 +189,7 @@ curl -N https://你的域名/api/cf/run \
 角色卡工坊的「AI 补全 / 一句话生成」走**独立模型配置**，不占用剧情演绎的主模型渠道（Cloudflare 渠道优化：主模型专注演绎，结构化生成走更快的 Groq）：
 
 - **Groq 模型已锁定为 `@groq/qwen/qwen3.8-27b`，且 Groq 渠道仅用于角色卡工坊**（剧情演绎的主模型不开放 Groq）。模型沿革：`qwen/qwen3-32b` 已于 2026-07-17 退役；当前 Qwen 27B 为预览版 `qwen3.8-27b`（另有 `qwen/qwen3.6-27b`），预览版可能下线，失效时改 `index.html` 的 `SHOP_GROQ_MODEL` 常量即可；旧存档保存的 `@groq/*` 会自动收敛到该锁定模型
-- 工坊页顶部「工坊模型」栏：锁定模型（默认）/「跟随主模型」/点 ✎ 手填任意模型 ID（`@groq/` 统一收敛到锁定模型，`@cf/` 走 Workers AI，其余走当前 API）
+- 工坊页顶部「工坊模型」栏：锁定模型（默认）/「跟随主模型」二选一，不开放手填任意模型 ID
 - 凭据：服务端环境变量 `GROQ_API_KEY` 优先；未配置时用户可在工坊模型栏自带 Groq API Key（BYOK，仅存本机 localStorage，随请求体携带、服务端剥离、不落日志）
 - 上游锁定 `api.groq.com`，模型名先经白名单校验再放进请求体；`/api/groq/*` 不输出 CORS 头，仅同源可用
 
@@ -234,7 +233,7 @@ client = OpenAI(base_url="https://你的域名/v1", api_key="<访问令牌>")
 ### 📝 角色卡管理
 
 - 创建/编辑/删除自定义角色
-- 服务端 KV 下发内置角色（当前代码兜底卡为空，前端内置「初音未来」及遗憾主题双卡「他」「她」），运营侧可通过 CARDS_KV 随时增删
+- 服务端 KV 下发内置角色（当前代码兜底卡为空），运营侧可通过 CARDS_KV 随时增删；前端预设三卡「初音未来」及遗憾主题双卡「他」「她」**不再默认启用**，从工坊「预设角色卡」区或内置角色库显式加入
 - 遗憾主题双卡：同一段没走完的故事的两个视角，两张卡各自独立存档、独立剧情记忆，互不影响
 - 支持导入 SillyTavern PNG/JSON 角色卡（V2/V3 自动映射字段；`system_prompt` 映射为底层输出设定，`extensions.ai_theater` 还原本站专有字段）或 TXT/Markdown 文件
 - 工坊导出为酒馆 V2 兼容 JSON，可直接导入酒馆或回导本站（round-trip 不丢字段）
@@ -247,10 +246,12 @@ client = OpenAI(base_url="https://你的域名/v1", api_key="<访问令牌>")
 - **✨ 生成开场白**：空对话时一键让 AI 基于人设写出符合演绎协议的角色开场
 - 支持撤回上一轮、重新生成、复制消息
 - 支持上传文本附件（≤256KB）
-- 反重复机制：自动检测内容相似度，超出阈值时强制换角度重新生成
+- 反重复机制：自动检测内容相似度，超出阈值（可在设置里调灵敏度）时强制换角度重新生成
 - 思考参数容错：模型不支持 `thinking`/`reasoning_effort` 返回 400 时，自动降级为普通采样并记住该模型，后续不再重试思考模式
-- 高级演绎参数：思考模式（off/high/max）、temperature、top_p 均可调
+- 演绎设置（侧栏独立入口，与 API 设置分开）：思考模式（auto 自适应 / off / high / max）——自适应为默认，不发送思考与采样参数，由模型自决；仅「关闭思考」时 temperature、top_p 可调；判重灵敏度可调，支持一键恢复默认
+- 上下文注入：每轮以系统消息插入到对话最末尾（模型对靠后内容更敏感），语气、称呼等固定要求与临时场景状态都可放，对全部智能体生效；带启用开关（暂停保留内容）与字数提示；已取代旧版「全局底层提示词」，老存档里的文本自动迁移
 - 无角色时的空状态引导：可直接创建角色、打开工坊或从内置角色库加入
+- 数据备份（侧栏「数据备份」）：一键导出全部本地数据（角色、剧情对话、世界书、工坊草稿、设置）为 JSON，可选包含密钥；导入时先预览备份概要，支持「合并导入」（按 id 去重叠加、不动设置）与「覆盖恢复」（整包替换）。数据只存浏览器 localStorage，请提醒用户定期备份
 
 ## 部署到 EdgeOne Pages
 
@@ -278,7 +279,7 @@ client = OpenAI(base_url="https://你的域名/v1", api_key="<访问令牌>")
 
 ### 模型接入说明
 
-内置模型走 **Makers Models 网关**（`https://ai-gateway.edgeone.link/v1`），需平台侧预配额度。若绑定自有厂商密钥（OpenAI/DeepSeek 等），可将 API 地址与 Key 在页面设置中自行填写。
+内置模型走 **Makers Models 网关**（`https://ai-gateway.edgeone.link/v1`），需平台侧预配额度。前端主模型固定为 hy 家族免费内置白名单，不开放页面内填写自定义 API 地址与 Key；如需接入自有厂商密钥，请通过后端环境变量或 `/v1/*` 开放代理使用。
 
 ### 环境变量速查
 

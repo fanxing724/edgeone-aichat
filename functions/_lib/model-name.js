@@ -19,6 +19,11 @@ export function hasModel(payload) {
   return !!(payload && typeof payload.model === 'string' && payload.model.trim());
 }
 
+// Makers 网关地址集中维护：/api 与 /v1 路由共用，避免各写一份字符串导致漂移
+export const MAKERS_GATEWAY_BASE = 'https://ai-gateway.edgeone.link/v1';
+export const MAKERS_CHAT_URL = MAKERS_GATEWAY_BASE + '/chat/completions';
+export const MAKERS_MODELS_URL = MAKERS_GATEWAY_BASE + '/models';
+
 export const KNOWN_MODELS = [
   '@makers/hy3',
   '@makers/hy3-preview',
