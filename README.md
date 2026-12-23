@@ -27,7 +27,7 @@
 **AI 剧场** 是一个纯前端单页应用（SPA），无需构建工具即可部署。项目利用 EdgeOne Pages 的边缘函数（Cloudflare Workers 风格 API）作为后端代理，统一接入 **Makers Models 网关**，实现：
 
 - 开箱即用的**三路内置后端**：EdgeOne Makers 网关（OpenAI 兼容协议）、Cloudflare Workers AI（原生协议）与 Groq（角色卡工坊独立模型）
-- 前端模型已固定为免费内置的 hy 家族白名单（防误调付费模型）；后端代理仍支持自定义 OpenAI 兼容 API 与多厂商 BYOK
+- 默认内置模型为免费 hy 家族；可选自定义 OpenAI 兼容 API 供应商（BYOK，密钥仅存本地）
 - 对外模型代理转发（`/v1/*`）：第三方 OpenAI 兼容客户端经本站调用 EdgeOne 模型，真实密钥不出服务端
 - **三模式切换**：剧情演绎（RP）/ 世界书（Lorebook）/ 角色卡工坊
 - 角色卡系统：内置卡、自定义卡、导入 SillyTavern（酒馆）V2/V3 角色卡（PNG/JSON）、导出酒馆 V2 兼容 JSON
@@ -133,9 +133,9 @@
   - `@makers/*` → EdgeOne Makers 网关（`MAKERS_MODELS_KEY`，OpenAI 兼容协议 `/api/chat/completions`）
   - `@cf/*` → Cloudflare Workers AI（`CF_ACCOUNT_ID` + `CF_API_TOKEN`，原生协议 `/api/cf/run`）
   - `@groq/*` → Groq（`GROQ_API_KEY`，OpenAI 兼容协议 `/api/groq/chat/completions`）
+- **自定义模式（BYOK）**：在「API 设置 → 自定义 API」填写任意 OpenAI 兼容 API 地址与密钥（密钥存于浏览器 localStorage），可点「获取列表」或「✎」手动填写模型名；仓库内置默认列表为免费 hy 家族（`@makers/hy4-flash` 默认 / `@makers/hy4` / `@makers/hy3`，由 `index.html` 的 `ALLOWED_MODELS` 维护）
 - **模型名归一化**：不带 `/` 的模型名自动补 `@makers/` 前缀；带 `/` 的按 `provider/model` 原样透传
-- **前端主模型白名单**：为控制成本与输出格式稳定，剧情演绎模型固定为免费内置的 hy 家族（`@makers/hy4-flash` 默认 / `@makers/hy4` / `@makers/hy3`），由 `index.html` 的 `ALLOWED_MODELS` 维护；设置页仅提供该白名单下拉，不开放自定义 API、获取列表与手填模型名，存档/备份里的非白名单模型会自动收敛到默认值
-- **后端自定义能力（未在前端暴露）**：边缘路由仍支持任意 OpenAI 兼容 API 与厂商 BYOK（`Authorization: Bearer`），供 `/v1/*` 开放代理等场景使用
+- **后端自定义能力**：边缘路由同样支持任意 OpenAI 兼容 API 与厂商 BYOK（`Authorization: Bearer`），供 `/v1/*` 开放代理等场景使用
 
 ### ☁️ Cloudflare Workers AI 后端（`/api/cf/*`）
 
@@ -189,7 +189,7 @@ curl -N https://你的域名/api/cf/run \
 角色卡工坊的「AI 补全 / 一句话生成」走**独立模型配置**，不占用剧情演绎的主模型渠道（Cloudflare 渠道优化：主模型专注演绎，结构化生成走更快的 Groq）：
 
 - **Groq 模型已锁定为 `@groq/qwen/qwen3.8-27b`，且 Groq 渠道仅用于角色卡工坊**（剧情演绎的主模型不开放 Groq）。模型沿革：`qwen/qwen3-32b` 已于 2026-07-17 退役；当前 Qwen 27B 为预览版 `qwen3.8-27b`（另有 `qwen/qwen3.6-27b`），预览版可能下线，失效时改 `index.html` 的 `SHOP_GROQ_MODEL` 常量即可；旧存档保存的 `@groq/*` 会自动收敛到该锁定模型
-- 工坊页顶部「工坊模型」栏：锁定模型（默认）/「跟随主模型」二选一，不开放手填任意模型 ID
+- 工坊页顶部「工坊模型」栏：锁定模型（默认）/「跟随主模型」/点 ✎ 手填任意模型 ID（`@groq/` 统一收敛到锁定模型，`@cf/` 走 Workers AI，其余走当前 API）
 - 凭据：服务端环境变量 `GROQ_API_KEY` 优先；未配置时用户可在工坊模型栏自带 Groq API Key（BYOK，仅存本机 localStorage，随请求体携带、服务端剥离、不落日志）
 - 上游锁定 `api.groq.com`，模型名先经白名单校验再放进请求体；`/api/groq/*` 不输出 CORS 头，仅同源可用
 
@@ -279,7 +279,7 @@ client = OpenAI(base_url="https://你的域名/v1", api_key="<访问令牌>")
 
 ### 模型接入说明
 
-内置模型走 **Makers Models 网关**（`https://ai-gateway.edgeone.link/v1`），需平台侧预配额度。前端主模型固定为 hy 家族免费内置白名单，不开放页面内填写自定义 API 地址与 Key；如需接入自有厂商密钥，请通过后端环境变量或 `/v1/*` 开放代理使用。
+内置模型走 **Makers Models 网关**（`https://ai-gateway.edgeone.link/v1`），需平台侧预配额度。若需接入自有模型供应商，可在「API 设置 → 自定义 API」填写任意 OpenAI 兼容地址与 Key，或通过后端环境变量 / `/v1/*` 开放代理使用。
 
 ### 环境变量速查
 
