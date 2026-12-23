@@ -133,7 +133,7 @@
   - `@makers/*` → EdgeOne Makers 网关（`MAKERS_MODELS_KEY`，OpenAI 兼容协议 `/api/chat/completions`）
   - `@cf/*` → Cloudflare Workers AI（`CF_ACCOUNT_ID` + `CF_API_TOKEN`，原生协议 `/api/cf/run`）
   - `@groq/*` → Groq（`GROQ_API_KEY`，OpenAI 兼容协议 `/api/groq/chat/completions`）
-- **内置模式（固定模型）**：模型列表固定为免费 hy 家族（`@makers/hy4-flash` 默认 / `@makers/hy4` / `@makers/hy3`，由 `index.html` 的 `ALLOWED_MODELS` 维护），不混入任何自定义模型
+- **内置模式（固定模型）**：主用免费 hy 家族（`@makers/hy4-flash` 默认 / `@makers/hy4` / `@makers/hy3`），备用 Cloudflare Workers AI（`@cf/openai/gpt-oss-120b` / `@cf/meta/llama-4-scout-17b-16e-instruct` / `@cf/meta/llama-3.3-70b-instruct-fp8-fast` / `@cf/mistralai/mistral-small-3.1-24b-instruct`），由 `index.html` 的 `ALLOWED_MODELS` 维护；不混入任何自定义模型
 - **自定义模式（BYOK）**：在「API 设置 → 自定义 API」填写任意 OpenAI 兼容 API 地址与密钥（密钥存于浏览器 localStorage），可点「获取列表」或「✎」手动填写该供应商的模型名
 - **模型名归一化**：不带 `/` 的模型名自动补 `@makers/` 前缀；带 `/` 的按 `provider/model` 原样透传
 - **后端自定义能力**：边缘路由同样支持任意 OpenAI 兼容 API 与厂商 BYOK（`Authorization: Bearer`），供 `/v1/*` 开放代理等场景使用
