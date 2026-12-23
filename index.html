@@ -1154,13 +1154,19 @@ button:disabled { opacity: .45; cursor: not-allowed; }
     function applySaved(saved){
       state.agents = Array.isArray(saved.agents) ? saved.agents.filter(a=>isPlainObject(a)&&a.id) : [];
       state.hiddenBuiltins = Array.isArray(saved.hiddenBuiltins) ? saved.hiddenBuiltins.filter(id=>typeof id==='string') : [];
-      state.modelList = Array.isArray(saved.modelList) ? saved.modelList.filter(m=>typeof m==='string') : [];
+      state.modelList = Array.isArray(saved.modelList) ? saved.modelList.filter(m=>typeof m==='string' && m && !ALLOWED_MODELS.includes(m)) : [];
       state.activeId = typeof saved.activeId==='string' ? saved.activeId : '';
       state.chats = isPlainObject(saved.chats) ? saved.chats : {};
       state.play = isPlainObject(saved.play) ? saved.play : {};
       // 「全局底层提示词」已由上下文注入取代：老存档里的文本一次性搬迁，不丢内容
       state.contextInject = typeof saved.contextInject==='string' ? saved.contextInject : (typeof saved.globalPrompt==='string' ? saved.globalPrompt : '');
-      state.model = typeof saved.model==='string' && saved.model.trim() ? saved.model.trim() : DEFAULT_MODEL;
+      state.apiBase = typeof saved.apiBase==='string' && saved.apiBase.trim() ? saved.apiBase.trim().replace(/\/+$/,'') : '/api';
+      state.apiKey = '';
+      try { const encrypted = storageGet(storeKey+'-key'); if(encrypted) state.apiKey = decodeKey(encrypted); } catch {}
+      // 内置模式固定 hy 家族列表；仅自定义 API 模式允许保留自定义模型名
+      const customApi = !state.apiBase.startsWith('/') || !!state.apiKey;
+      const savedModel = typeof saved.model==='string' ? saved.model.trim() : '';
+      state.model = savedModel && (customApi || ALLOWED_MODELS.includes(savedModel)) ? savedModel : DEFAULT_MODEL;
       // 工坊独立模型：留空表示跟随主模型；默认走锁定的 Groq qwen3.8-27b，旧存档里的 @groq/* 一并收敛
       state.shopModel = typeof saved.shopModel==='string' ? saved.shopModel.trim() : DEFAULT_SHOP_MODEL;
       if(isGroqModel(state.shopModel)) state.shopModel = SHOP_GROQ_MODEL;
@@ -1179,9 +1185,6 @@ button:disabled { opacity: .45; cursor: not-allowed; }
         ? saved.workshopDrafts.filter(d=>isPlainObject(d)&&d.name).map(d=>({...d, id:d.id||uid()}))
         : [];
       state.shopForm = isPlainObject(saved.shopForm) ? saved.shopForm : null;
-      state.apiBase = typeof saved.apiBase==='string' && saved.apiBase.trim() ? saved.apiBase.trim().replace(/\/+$/,'') : '/api';
-      state.apiKey = '';
-      try { const encrypted = storageGet(storeKey+'-key'); if(encrypted) state.apiKey = decodeKey(encrypted); } catch {}
     }
 
     // 状态快照：saveState 与数据备份共用同一份字段清单，避免两处清单漂移
@@ -2082,22 +2085,22 @@ button:disabled { opacity: .45; cursor: not-allowed; }
     function openSettings(){
       const draft = { builtin: state.apiBase.startsWith('/') && !state.apiKey };
       const currentModel = state.model || DEFAULT_MODEL;
-      // 内置模式 = 免费内置 hy 家族 + 用户手填过的模型；自定义模式只用拉取/手填的清单
-      const builtinList = ()=>[...ALLOWED_MODELS, ...state.modelList.filter(id=>!ALLOWED_MODELS.includes(id))];
-      const listFor = ()=> draft.builtin ? builtinList() : state.modelList;
-      const modelOptions = (list, current)=>{
-        const ids = []; if(current) ids.push(current); (list||[]).forEach(id=>{ if(id && !ids.includes(id)) ids.push(id); });
+      // 内置模式固定为免费内置 hy 家族，不混入任何自定义模型；自定义模式只用拉取/手填的清单
+      const listFor = ()=> draft.builtin ? ALLOWED_MODELS.slice() : state.modelList;
+      const modelOptions = (list, current, keepCurrent)=>{
+        const ids = []; if(keepCurrent && current) ids.push(current); (list||[]).forEach(id=>{ if(id && !ids.includes(id)) ids.push(id); });
         if(!ids.length) ids.push(DEFAULT_MODEL);
-        const opt = id=>'<option value="'+escapeHtml(id)+'"'+(id===current?' selected':'')+'>'+escapeHtml(id)+'</option>';
+        const selected = ids.includes(current) ? current : ids[0];
+        const opt = id=>'<option value="'+escapeHtml(id)+'"'+(id===selected?' selected':'')+'>'+escapeHtml(id)+'</option>';
         const group = (label, pred)=>{ const arr=ids.filter(pred); return arr.length ? '<optgroup label="'+label+'">'+arr.map(opt).join('')+'</optgroup>' : ''; };
         return group('EdgeOne Makers 内置', id=>id.startsWith('@makers/'))
              + group('Cloudflare Workers AI', id=>isCfModel(id))
              + group('我的模型', id=>!id.startsWith('@makers/') && !isCfModel(id));
       };
-      const refreshSelect = (keep)=>{ const sel=$('#modelInput'); if(!sel) return; const list=listFor(); const cur=keep||sel.value; sel.innerHTML=modelOptions(list, list.includes(cur)?cur:(list[0]||cur)); };
-      openModal(`<h2>API 设置</h2><p class="hint">内置免费模型开箱即用：<b>@makers/</b> 走 EdgeOne Makers 网关；有需要可切换到自己的 OpenAI 兼容 API 供应商（BYOK，Key 只存本机）。</p><div class="privacy-card"><span>🔒</span><div><b>API 地址与 Key 只保存在你自己的浏览器</b>它们仅存于本机 localStorage，不会上传到本站服务器，也不会出现在任何请求日志里。使用内置模型时，平台密钥保存在服务端环境变量中，前端全程接触不到。</div></div><div class="seg-tabs"><button type="button" class="seg-tab ${draft.builtin?'active':''}" data-tab="builtin">内置 API</button><button type="button" class="seg-tab ${draft.builtin?'':'active'}" data-tab="custom">自定义 API</button></div><div class="tab-panel" id="panelBuiltin"${draft.builtin?'':' hidden'}><div class="status-card${state.builtinReady===false?' warn':''}">● EdgeOne Makers（@makers/）：${state.builtinReady===false?'⚠ 服务端未配置 MAKERS_MODELS_KEY，暂不可用':'可用 · 无需密钥'}</div><div class="status-card${state.cfReady===false?' warn':''}">● Cloudflare Workers AI（@cf/）：${state.cfReady===false?'⚠ 服务端未配置 CF_ACCOUNT_ID / CF_API_TOKEN，暂不可用':'可用 · 无需密钥'}</div></div><div class="tab-panel" id="panelCustom"${draft.builtin?' hidden':''}><div class="form-group"><label>API 地址</label><input id="apiBaseInput" type="text" placeholder="https://api.openai.com/v1" value="${escapeHtml(draft.builtin?'':state.apiBase)}"><div class="form-note">任意 OpenAI 兼容地址（官方、中转、自建均可），会自动补全 /chat/completions。模型名需与该服务匹配，如 provider/model 形式。</div></div><div class="form-group"><label>API Key</label><div class="key-input"><input id="apiKeyInput" type="password" placeholder="sk-…" value="${escapeHtml(state.apiKey)}"><button type="button" id="toggleKey" title="显示或隐藏密钥">◉</button></div></div></div><div class="form-group"><label>模型</label><div class="model-picker"><select id="modelInput">${modelOptions(listFor(), currentModel)}</select><button type="button" id="fetchModels">获取列表</button><button type="button" id="manualModel" title="手动填写模型名">✎</button></div><div class="form-note">内置模式直接载入可选模型；自定义模式点「获取列表」从你的 API 拉取，若该服务不支持列表接口可点 ✎ 手填。</div></div><div class="modal-footer"><button class="btn ghost" id="cancel">取消</button><button class="btn primary" id="saveSettings">保存设置</button></div>`,()=>{
+      const refreshSelect = (keep)=>{ const sel=$('#modelInput'); if(!sel) return; const cur=keep||sel.value||currentModel; sel.innerHTML=modelOptions(listFor(), cur, !draft.builtin); };
+      openModal(`<h2>API 设置</h2><p class="hint">内置免费模型开箱即用：<b>@makers/</b> 走 EdgeOne Makers 网关；有需要可切换到自己的 OpenAI 兼容 API 供应商（BYOK，Key 只存本机）。</p><div class="privacy-card"><span>🔒</span><div><b>API 地址与 Key 只保存在你自己的浏览器</b>它们仅存于本机 localStorage，不会上传到本站服务器，也不会出现在任何请求日志里。使用内置模型时，平台密钥保存在服务端环境变量中，前端全程接触不到。</div></div><div class="seg-tabs"><button type="button" class="seg-tab ${draft.builtin?'active':''}" data-tab="builtin">内置 API</button><button type="button" class="seg-tab ${draft.builtin?'':'active'}" data-tab="custom">自定义 API</button></div><div class="tab-panel" id="panelBuiltin"${draft.builtin?'':' hidden'}><div class="status-card${state.builtinReady===false?' warn':''}">● EdgeOne Makers（@makers/）：${state.builtinReady===false?'⚠ 服务端未配置 MAKERS_MODELS_KEY，暂不可用':'可用 · 无需密钥'}</div><div class="status-card${state.cfReady===false?' warn':''}">● Cloudflare Workers AI（@cf/）：${state.cfReady===false?'⚠ 服务端未配置 CF_ACCOUNT_ID / CF_API_TOKEN，暂不可用':'可用 · 无需密钥'}</div></div><div class="tab-panel" id="panelCustom"${draft.builtin?' hidden':''}><div class="form-group"><label>API 地址</label><input id="apiBaseInput" type="text" placeholder="https://api.openai.com/v1" value="${escapeHtml(draft.builtin?'':state.apiBase)}"><div class="form-note">任意 OpenAI 兼容地址（官方、中转、自建均可），会自动补全 /chat/completions。模型名需与该服务匹配，如 provider/model 形式。</div></div><div class="form-group"><label>API Key</label><div class="key-input"><input id="apiKeyInput" type="password" placeholder="sk-…" value="${escapeHtml(state.apiKey)}"><button type="button" id="toggleKey" title="显示或隐藏密钥">◉</button></div></div></div><div class="form-group"><label>模型</label><div class="model-picker"><select id="modelInput">${modelOptions(listFor(), currentModel, !draft.builtin)}</select><button type="button" id="fetchModels"${draft.builtin?' hidden':''}>获取列表</button><button type="button" id="manualModel" title="手动填写模型名"${draft.builtin?' hidden':''}>✎</button></div><div class="form-note">内置模式固定为免费 hy 家族（不混入其他模型）；自定义模式可点「获取列表」从你的 API 拉取，或点 ✎ 手填模型名。</div></div><div class="modal-footer"><button class="btn ghost" id="cancel">取消</button><button class="btn primary" id="saveSettings">保存设置</button></div>`,()=>{
         const tabs=document.querySelectorAll('.seg-tab');
-        const setTab=(builtin)=>{ draft.builtin=builtin; tabs.forEach(b=>b.classList.toggle('active',(b.dataset.tab==='builtin')===builtin)); $('#panelBuiltin').hidden=!builtin; $('#panelCustom').hidden=builtin; refreshSelect(); };
+        const setTab=(builtin)=>{ draft.builtin=builtin; tabs.forEach(b=>b.classList.toggle('active',(b.dataset.tab==='builtin')===builtin)); $('#panelBuiltin').hidden=!builtin; $('#panelCustom').hidden=builtin; $('#fetchModels').hidden=builtin; $('#manualModel').hidden=builtin; refreshSelect(); };
         tabs.forEach(b=>b.onclick=()=>setTab(b.dataset.tab==='builtin'));
         $('#cancel').onclick=closeModal;
         $('#toggleKey').onclick=()=>{const input=$('#apiKeyInput');input.type=input.type==='password'?'text':'password';};
@@ -2106,9 +2109,9 @@ button:disabled { opacity: .45; cursor: not-allowed; }
           const btn=$('#fetchModels'); btn.disabled=true; btn.textContent='获取中…';
           try{
             if(draft.builtin){
-              state.modelList=[...new Set([...(state.modelList||[]), ...ALLOWED_MODELS])];
-              saveState(); refreshSelect();
-              toast('已载入 '+ALLOWED_MODELS.length+' 个内置模型，请选择');
+              // 内置模型固定为 ALLOWED_MODELS，不写入自定义模型清单
+              refreshSelect();
+              toast('内置模型固定为 hy 家族（'+ALLOWED_MODELS.length+' 个）');
               return;
             }
             const base = $('#apiBaseInput').value.trim();
@@ -2134,7 +2137,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
             if(!key) return toast('请填写 API Key，或切回内置 API');
           }
           state.apiBase=base; state.apiKey=key;
-          state.model=$('#modelInput').value.trim()||DEFAULT_MODEL;
+          const chosen=$('#modelInput').value.trim();
+          state.model = draft.builtin ? (ALLOWED_MODELS.includes(chosen)?chosen:DEFAULT_MODEL) : (chosen||DEFAULT_MODEL);
           saveState(); closeModal(); refreshGatewayStatus();
           toast(draft.builtin?'已保存 · 使用内置模型':'已保存 · 使用自定义 API');
         };
